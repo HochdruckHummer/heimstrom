@@ -32,8 +32,9 @@ docker compose run --rm collector python -m heimstrom.demo_seed --days 400
 
 Voraussetzung: Linux-Docker-Host (Ubuntu, NAS mit Docker) im selben Netz wie
 der Wechselrichter. Die Images werden per GitHub Action für `amd64` und `arm64`
-gebaut (`.github/workflows/images.yml`) und in der GitHub Container Registry
-veröffentlicht.
+gebaut (`.github/workflows/images.yml`) und öffentlich in der GitHub Container
+Registry bereitgestellt (`ghcr.io/hochdruckhummer/heimstrom`,
+`ghcr.io/hochdruckhummer/heimstrom-eebus`). Ein Registry-Login ist nicht nötig.
 
 1. Portainer → **Stacks → Add stack**
 2. Inhalt von [`docker-compose.portainer.yml`](docker-compose.portainer.yml) in den
@@ -45,10 +46,10 @@ veröffentlicht.
    |---|---|
    | `POSTGRES_PASSWORD` | ein sicheres Passwort |
    | `DATA_PATH` | `/opt/heimstrom/data` (Synology: `/volume1/docker/heimstrom`) |
-   | `IMAGE_REPO` | `ghcr.io/<github-user>/heimstrom` |
 
    Optional: `SYSTEM_NAME`, `PV_KWP`, `BATTERY_KWH`, `FEED_IN_CT`,
-   `PRICE_FIXED_CT_GROSS`, `WEB_PORT` (Standard 8080).
+   `PRICE_FIXED_CT_GROSS`, `WEB_PORT` (Standard 8080), `IMAGE_TAG` (Standard
+   `latest`, oder eine feste Version), `IMAGE_REPO` (nur für eigene Forks).
 4. **Deploy the stack**, dann `http://<host>:8080` öffnen.
 5. **Mehr → Wechselrichter (EEBUS)**: Gerät auswählen und die Kopplung am
    Wechselrichter bestätigen (siehe unten).
