@@ -20,7 +20,8 @@ import csv
 import io
 import json
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
+from statistics import median
 from pathlib import Path
 
 from .. import db
@@ -63,25 +64,40 @@ def map_bucket(m: dict) -> dict:
     }
 
 
-UPSERT = """
-INSERT INTO energy_15m (ts, pv_wh, house_wh, grid_import_wh, grid_export_wh,
+# Vorhandene importierte Einträge, die den Zeitraum überlappen, werden ersetzt
+# (z. B. Monatswert durch Tageswerte). Lokal gemessene Daten haben Vorrang:
+# Zeiträume mit lokalen Messungen werden nicht überschrieben.
+DELETE_OVERLAP = """
+DELETE FROM energy_15m
+WHERE source <> 'local'
+  AND ts < %(end)s AND ts > %(ts)s - interval '32 days'
+  AND ts + make_interval(secs => duration_s) > %(ts)s
+  AND NOT EXISTS (SELECT 1 FROM energy_15m l WHERE l.source = 'local'
+                  AND l.ts < %(end)s AND l.ts >= %(ts)s)
+"""
+
+INSERT = """
+INSERT INTO energy_15m (ts, duration_s, pv_wh, house_wh, grid_import_wh, grid_export_wh,
                         bat_charge_wh, bat_discharge_wh, soc_pct, source)
-VALUES (%(ts)s, %(pv_wh)s, %(house_wh)s, %(grid_import_wh)s, %(grid_export_wh)s,
-        %(bat_charge_wh)s, %(bat_discharge_wh)s, %(soc_pct)s, %(source)s)
-ON CONFLICT (ts) DO UPDATE SET
-  pv_wh=EXCLUDED.pv_wh, house_wh=EXCLUDED.house_wh,
-  grid_import_wh=EXCLUDED.grid_import_wh, grid_export_wh=EXCLUDED.grid_export_wh,
-  bat_charge_wh=EXCLUDED.bat_charge_wh, bat_discharge_wh=EXCLUDED.bat_discharge_wh,
-  soc_pct=EXCLUDED.soc_pct, source=EXCLUDED.source
-WHERE energy_15m.source NOT IN ('local')
+SELECT %(ts)s, %(duration_s)s, %(pv_wh)s, %(house_wh)s, %(grid_import_wh)s, %(grid_export_wh)s,
+       %(bat_charge_wh)s, %(bat_discharge_wh)s, %(soc_pct)s, %(source)s
+WHERE NOT EXISTS (SELECT 1 FROM energy_15m l WHERE l.source = 'local'
+                  AND l.ts < %(end)s AND l.ts >= %(ts)s)
+ON CONFLICT (ts) DO NOTHING
 """
 
 
 def _store(rows: list[dict], source: str) -> int:
+    """Speichert Intervalle. Jede Zeile braucht ts; duration_s (Standard 900)."""
     for r in rows:
         r["source"] = source
+        r.setdefault("duration_s", 900)
+        r["end"] = r["ts"] + timedelta(seconds=r["duration_s"])
     if rows:
-        db.executemany(UPSERT, rows)
+        with db.pool().connection() as conn, conn.transaction():
+            with conn.cursor() as cur:
+                cur.executemany(DELETE_OVERLAP, rows)
+                cur.executemany(INSERT, rows)
     return len(rows)
 
 
@@ -138,7 +154,9 @@ def field_overview(data: dict) -> dict:
 
 
 # ---------------------------------------------------------------- CSV
-CSV_HELP = """Eine Zeile pro Intervall (z. B. 15 min, Stunde oder Tag), Trennzeichen ; oder ,
+CSV_HELP = """Unterstützt wird der CSV-Export aus dem gridX-Portal (Report → Export,
+beliebige Auflösung). Alternativ ein eigenes Format:
+Eine Zeile pro Intervall (z. B. 15 min, Stunde oder Tag), Trennzeichen ; oder ,
 Spalten (Kopfzeile, Groß-/Kleinschreibung egal; nur 'zeit' ist Pflicht):
   zeit            Intervallbeginn, z. B. 2025-06-01 12:00 oder 2025-06-01T12:00:00+02:00
   pv_kwh          PV-Erzeugung
@@ -157,36 +175,94 @@ CSV_COLS = {
 }
 
 
-def import_csv(text: str) -> int:
-    text = text.lstrip("﻿")
-    dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=";,\t")
+# Export aus dem gridX-Portal (Report → Export): Werte in Wh, Zeit in UTC
+GRIDX_CSV_COLS = {
+    "pv (wh)": "pv_wh", "haushalt (wh)": "house_wh", "netzbezug (wh)": "grid_import_wh",
+    "netzeinspeisung (wh)": "grid_export_wh", "batterieladung (wh)": "bat_charge_wh",
+    "batterieentladung (wh)": "bat_discharge_wh",
+}
+
+
+def _val(s) -> float:
+    s = (s or "").strip()
+    if not s:
+        return 0.0
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    return float(s)
+
+
+def _durations(stamps: list[datetime]) -> list[int]:
+    """Leitet die Länge jedes Intervalls aus den Zeitstempeln ab.
+    Monatswerte (Abstand ≥ 27 Tage) bekommen echte Kalendermonate."""
+    if len(stamps) < 2:
+        return [900] * len(stamps)
+    diffs = [(b - a).total_seconds() for a, b in zip(stamps, stamps[1:])]
+    step = median(diffs)
+    tz = settings().zone
+    if step >= 27 * 86400:
+        out = []
+        for ts in stamps:
+            loc = ts.astimezone(tz)
+            nxt = (loc.replace(day=1) + timedelta(days=32)).replace(day=1)
+            out.append(int((nxt - loc).total_seconds()))
+        return out
+    return [int(step)] * len(stamps)
+
+
+def import_csv(text: str) -> tuple[int, str]:
+    """Importiert gridX-Portal-Export oder das allgemeine CSV-Format.
+    Gibt (Anzahl Zeilen, Beschreibung) zurück."""
+    text = text.lstrip("\ufeff")
+    first = text.splitlines()[0] if text.strip() else ""
+    dialect = csv.Sniffer().sniff(first, delimiters=";,\t")
     reader = csv.DictReader(io.StringIO(text), dialect=dialect)
     reader.fieldnames = [f.strip().lower() for f in reader.fieldnames or []]
-    if "zeit" not in reader.fieldnames:
-        raise ValueError("Spalte 'zeit' fehlt. " + CSV_HELP)
     tz = settings().zone
 
-    def val(s):
-        s = (s or "").strip()
-        if not s:
-            return 0.0
-        if "," in s:
-            s = s.replace(".", "").replace(",", ".")
-        return float(s)
+    if "measuredat" in reader.fieldnames:
+        kind, time_col, cols, factor = "gridX-Export", "measuredat", GRIDX_CSV_COLS, 1.0
+        soc_col = "ladezustand der batterie"
+    elif "zeit" in reader.fieldnames:
+        kind, time_col, cols, factor = "CSV", "zeit", CSV_COLS, 1000.0
+        soc_col = "soc_pct"
+    else:
+        raise ValueError("Unbekanntes CSV-Format: Spalte 'measuredAt' (gridX) oder 'zeit' fehlt. " + CSV_HELP)
+    missing = [c for c in cols if c not in reader.fieldnames]
+    if len(missing) == len(cols):
+        raise ValueError("Keine bekannten Wertespalten gefunden. " + CSV_HELP)
 
     rows = []
     for line_no, r in enumerate(reader, start=2):
+        raw = (r.get(time_col) or "").strip()
+        if not raw:
+            continue
         try:
-            ts = datetime.fromisoformat(r["zeit"].strip().replace(" ", "T", 1))
+            ts = datetime.fromisoformat(raw.replace("Z", "+00:00").replace(" ", "T", 1))
         except ValueError:
-            raise ValueError(f"Zeile {line_no}: Zeit '{r['zeit']}' nicht lesbar")
+            raise ValueError(f"Zeile {line_no}: Zeit '{raw}' nicht lesbar")
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=tz)
-        row = {"ts": ts, "soc_pct": val(r["soc_pct"]) if r.get("soc_pct") else None}
-        for col, field in CSV_COLS.items():
-            row[field] = val(r.get(col)) * 1000
+        soc = r.get(soc_col)
+        soc = _val(soc) if soc and soc.strip() else None
+        if soc is not None and soc <= 1:
+            soc *= 100
+        row = {"ts": ts, "soc_pct": soc}
+        for col, field in cols.items():
+            row[field] = _val(r.get(col)) * factor
         rows.append(row)
-    return _store(rows, "import")
+
+    rows.sort(key=lambda r: r["ts"])
+    for r, d in zip(rows, _durations([r["ts"] for r in rows])):
+        r["duration_s"] = d
+    n = _store(rows, "import")
+    if not rows:
+        return 0, f"{kind}: keine Zeilen gefunden"
+    res = {900: "15 Minuten", 3600: "Stunden", 86400: "Tage"}.get(rows[0]["duration_s"],
+          "Monate" if rows[0]["duration_s"] >= 27 * 86400 else f"{rows[0]['duration_s'] // 60} Minuten")
+    a = rows[0]["ts"].astimezone(tz).date()
+    b = (rows[-1]["ts"] + timedelta(seconds=rows[-1]["duration_s"] - 1)).astimezone(tz).date()
+    return n, f"{kind}: {n} Zeilen ({res}) vom {a:%d.%m.%Y} bis {b:%d.%m.%Y} importiert"
 
 
 # ---------------------------------------------------------------- CLI

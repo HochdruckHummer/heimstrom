@@ -102,8 +102,8 @@ async def upload(file: UploadFile):
             n = importer.import_gridx_day(data)
             return {"message": f"{n} Viertelstunden importiert", "fields": importer.field_overview(data)}
         if name.endswith((".csv", ".txt")):
-            n = importer.import_csv(content.decode("utf-8", errors="replace"))
-            return {"message": f"{n} Zeilen importiert"}
+            _, msg = importer.import_csv(content.decode("utf-8", errors="replace"))
+            return {"message": msg}
     except ValueError as e:
         raise HTTPException(400, str(e))
     raise HTTPException(400, "Unterstützt: .zip / .json (gridX-Rohdaten) oder .csv")
@@ -139,6 +139,13 @@ def overview():
                                FROM energy_15m GROUP BY source ORDER BY min(ts)"""),
         "raw_days": len(list(RAW_DIR.glob("*/????-??-??.json"))) if RAW_DIR.exists() else 0,
         "running": _running().id if _running() else None,
+        "overlaps": db.query("""
+            SELECT i.ts, i.duration_s, i.source, count(*) AS eigene_viertelstunden
+            FROM energy_15m i JOIN energy_15m l
+              ON l.source IN ('local', 'demo') AND l.source <> i.source
+             AND l.ts >= i.ts AND l.ts < i.ts + make_interval(secs => i.duration_s)
+            WHERE i.duration_s > 900
+            GROUP BY i.ts, i.duration_s, i.source ORDER BY i.ts"""),
         "csv_help": importer.CSV_HELP,
     }
 

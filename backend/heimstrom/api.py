@@ -106,7 +106,7 @@ def summary(period: str = "day", d: date | None = Query(None, alias="date")):
             SELECT ts, pv_wh*4 AS pv_w, house_wh*4 AS house_w,
                    (grid_import_wh-grid_export_wh)*4 AS grid_w,
                    (bat_discharge_wh-bat_charge_wh)*4 AS battery_w, soc_pct
-            FROM energy_15m WHERE ts >= %(a)s AND ts < %(b)s ORDER BY ts""", {"a": a, "b": b})
+            FROM energy_15m WHERE ts >= %(a)s AND ts < %(b)s AND duration_s = 900 ORDER BY ts""", {"a": a, "b": b})
     else:
         series = db.query(f"""
             SELECT time_bucket('{step}', ts, %(tz)s) AS ts,

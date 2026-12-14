@@ -277,6 +277,12 @@ async function loadImport() {
   $("csv-help").textContent = o.csv_help;
   $("raw-days").textContent = o.raw_days ? `${o.raw_days} gridX-Tagesdateien gesichert. ` : "";
   $("raw-dl").hidden = !o.raw_days;
+  $("overlaps").hidden = !o.overlaps.length;
+  $("overlaps").textContent = o.overlaps.length
+    ? "Achtung: Importierte Monatswerte überschneiden sich mit eigenen Messungen und werden dort doppelt gezählt (" +
+      o.overlaps.map((x) => new Date(x.ts).toLocaleDateString("de-DE", { month: "long", year: "numeric" })).join(", ") +
+      "). Lösung: diesen Zeitraum im gridX-Portal in Tages- oder 15-Minuten-Auflösung exportieren und erneut importieren."
+    : "";
   $("sources").innerHTML = o.sources.length
     ? "<tr><th>Quelle</th><th>von</th><th>bis</th><th>Viertelstunden</th><th></th></tr>" +
       o.sources.map((s) => `<tr><td>${SOURCE_LABEL[s.source] ?? s.source}</td>

@@ -38,3 +38,4 @@ CREATE TABLE IF NOT EXISTS kv (
     key    text PRIMARY KEY,
     value  jsonb NOT NULL
 );
+ALTER TABLE energy_15m ADD COLUMN IF NOT EXISTS duration_s integer NOT NULL DEFAULT 900;  -- abgedeckter Zeitraum (15 min, Tag, Monat …)

@@ -52,6 +52,18 @@ ON CONFLICT (ts) DO UPDATE SET
 """
 
 
+# Importierte Tages-/Stundenwerte, die mit neuen eigenen Messungen überlappen,
+# werden ersetzt (sonst doppelt gezählt). Monatswerte bleiben stehen; die
+# Oberfläche warnt dann (siehe imports.overview).
+DELETE_IMPORTED_OVERLAP = """
+DELETE FROM energy_15m e
+WHERE e.source <> %(source)s AND e.duration_s > 900 AND e.duration_s <= 86400
+  AND e.ts > now() - interval '2 days'
+  AND e.ts + make_interval(secs => e.duration_s) >
+      (SELECT min(ts) FROM samples WHERE ts >= now() - interval '45 minutes')
+"""
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     s = settings()
@@ -74,6 +86,7 @@ def main() -> None:
         now = time.monotonic()
         if now - last_agg >= 60:
             try:
+                db.execute(DELETE_IMPORTED_OVERLAP, {"source": source})
                 db.execute(AGGREGATE, {"source": source})
                 last_agg = now
             except Exception:
