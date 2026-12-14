@@ -2,7 +2,7 @@
 # GitHub Container Registry:
 #   ghcr.io/<owner>/<repo>        (Web-Oberfläche + Collector)
 #   ghcr.io/<owner>/<repo>-eebus  (EEBUS-Dienst)
-# Tags: "latest" für den Standard-Branch, "x.y.z" für Git-Tags "vx.y.z".
+# Tags: "latest" für den Standard-Branch, "x.y.z" und "x.y" für Git-Tags "vx.y.z".
 name: images
 
 on:
@@ -41,6 +41,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
       - uses: docker/build-push-action@v6
         with:
