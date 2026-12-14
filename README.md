@@ -47,16 +47,24 @@ Registry bereitgestellt (`ghcr.io/hochdruckhummer/heimstrom`,
    | `POSTGRES_PASSWORD` | ein sicheres Passwort |
    | `DATA_PATH` | `/opt/heimstrom/data` (Synology: `/volume1/docker/heimstrom`) |
 
-   Optional: `SYSTEM_NAME`, `PV_KWP`, `BATTERY_KWH`, `FEED_IN_CT`,
-   `PRICE_FIXED_CT_GROSS`, `WEB_PORT` (Standard 8080), `IMAGE_TAG` (Standard
-   `latest`, oder eine feste Version), `IMAGE_REPO` (nur für eigene Forks).
+   Optional: `WEB_PORT` (Standard 8080), `TZ` (Standard `Europe/Berlin`),
+   `IMAGE_TAG` (Standard `latest`, oder eine feste Version), `IMAGE_REPO`
+   (nur für eigene Forks).
 4. **Deploy the stack**, dann `http://<host>:8080` öffnen.
-5. **Mehr → Wechselrichter (EEBUS)**: Gerät auswählen und die Kopplung am
+5. **Mehr → Anlage** und **Mehr → Stromtarif** ausfüllen. Tarife haben ein
+   Gültig-ab-Datum, Preisänderungen werden also als neuer Tarif angelegt und
+   alte Zeiträume bleiben richtig berechnet.
+6. **Mehr → Wechselrichter (EEBUS)**: Gerät auswählen und die Kopplung am
    Wechselrichter bestätigen (siehe unten).
 
 In `DATA_PATH` liegen das EEBUS-Zertifikat (die Identität von Heimstrom
-gegenüber dem Wechselrichter) und die gridX-Rohdaten. Diesen Ordner ins
-Backup aufnehmen.
+gegenüber dem Wechselrichter) und die gridX-Rohdaten. Messwerte, Tarife und
+Einstellungen liegen in der Datenbank (Docker-Volume `dbdata`). Beides ins
+Backup aufnehmen, für die Datenbank z. B.:
+
+```bash
+docker exec <stack>-db-1 pg_dump -U heimstrom heimstrom | gzip > heimstrom-$(date +%F).sql.gz
+```
 
 ## Historische Daten importieren
 

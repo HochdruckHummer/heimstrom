@@ -115,7 +115,7 @@ const getInfo = async () => (infoCache ??= await api("/api/info"));
 
 async function loadHome() {
   loadLive(); loadToday(); loadWeek(); loadCost();
-  const dynamic = (await getInfo()).price_mode === "dynamic";
+  const dynamic = (await getInfo()).dynamic;
   $("price-card").hidden = !dynamic;
   if (dynamic) loadPrices();
 }
@@ -201,7 +201,8 @@ async function loadTax() {
   $("tax-table").innerHTML = head + body;
   $("tax-sources").textContent = r.sources.length
     ? "Datenquellen: " + r.sources.map((s) => `${s.source} (${s.viertelstunden} Viertelstunden)`).join(", ") +
-      `. Einspeisevergütung ${nf(2).format(r.feed_in_ct)} ct/kWh.`
+      ". Einspeisevergütung: " + r.tariffs.map((x, n) =>
+        `${n ? "ab " + new Date(x.valid_from).toLocaleDateString("de-DE") + " " : ""}${nf(2).format(x.feed_in_ct)} ct/kWh`).join(", ") + "."
     : "Für dieses Jahr liegen keine Daten vor.";
 }
 
@@ -261,17 +262,94 @@ $("eb-body").addEventListener("click", async (e) => {
 async function loadInfo() {
   loadImport();
   loadEebus();
+  loadSettings();
   const i = await getInfo();
-  const rows = [
-    ["Systemname", i.name], ["Installierte PV-Leistung", nf(1).format(i.pv_kwp) + " kWp"],
-    ["Batteriekapazität", nf(1).format(i.battery_kwh) + " kWh"], ["Datenquelle", i.driver],
-    ["Stromtarif", i.price_mode === "dynamic"
-      ? `Dynamisch: Börse × ${nf(2).format(1 + i.price_vat)} + ${nf(2).format(i.price_surcharge_ct_gross)} ct`
-      : `Festpreis ${ct(i.price_fixed_ct_gross)}`],
-    ["Einspeisevergütung", ct(i.feed_in_ct)], ["Zeitzone", i.tz],
-  ];
-  $("info").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+  $("info").innerHTML = [["Datenquelle", i.driver], ["Zeitzone", i.tz]]
+    .map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
 }
+
+// ---------------------------------------------------------------- Einstellungen
+let tariffList = [];
+const tariffText = (t) => t.mode === "dynamic"
+  ? `Börse × ${nf(2).format(1 + t.vat)} + ${nf(2).format(t.surcharge_ct)} ct`
+  : `Festpreis ${ct(t.import_ct)}`;
+
+async function loadSettings() {
+  const s = await api("/api/settings");
+  const f = $("sys-form");
+  for (const k of ["name", "pv_kwp", "battery_kwh"]) f.elements[k].value = s.system[k];
+  tariffList = s.tariffs;
+  const first = tariffList[0]?.valid_from;
+  $("tariffs").innerHTML = "<tr><th>Gültig ab</th><th>Bezug</th><th>Einspeisung</th><th></th></tr>" +
+    tariffList.map((t) => `<tr><td>${t.valid_from === first ? "Beginn" : new Date(t.valid_from).toLocaleDateString("de-DE")}</td>
+      <td>${tariffText(t)}</td><td>${ct(t.feed_in_ct)}</td>
+      <td><button class="btn small" data-edit="${t.valid_from}">Ändern</button>
+      ${tariffList.length > 1 ? `<button class="btn small" data-tdel="${t.valid_from}">Löschen</button>` : ""}</td></tr>`).join("");
+}
+
+function tariffMode() {
+  const dyn = $("tariff-form").elements.mode.value === "dynamic";
+  document.querySelectorAll("#tariff-form .dyn-only, #tariff-form .l-dyn").forEach((e) => (e.hidden = !dyn));
+  document.querySelectorAll("#tariff-form .l-fixed").forEach((e) => (e.hidden = dyn));
+}
+
+function editTariff(t, isNew) {
+  const f = $("tariff-form"), el = f.elements;
+  el.replace.value = isNew ? "" : t.valid_from;
+  el.valid_from.value = isNew ? new Date().toISOString().slice(0, 10) : t.valid_from;
+  el.mode.value = t.mode;
+  el.import_ct.value = t.import_ct;
+  el.surcharge_ct.value = t.surcharge_ct;
+  el.vat_pct.value = Math.round(t.vat * 100);
+  el.feed_in_ct.value = t.feed_in_ct;
+  tariffMode();
+  f.hidden = false;
+  $("tariff-new").hidden = true;
+  f.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+const closeTariff = () => { $("tariff-form").hidden = true; $("tariff-new").hidden = false; };
+const settingsChanged = () => { infoCache = null; loadSettings(); };
+
+async function send(url, method, body) {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  if (!r.ok) {
+    const d = (await r.json()).detail;
+    throw new Error(Array.isArray(d) ? d.map((x) => x.msg).join(", ") : d);
+  }
+  return r.json();
+}
+
+$("sys-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const el = e.target.elements;
+  try {
+    await send("/api/settings/system", "PUT", { name: el.name.value, pv_kwp: +el.pv_kwp.value, battery_kwh: +el.battery_kwh.value });
+    $("sys-msg").textContent = "Gespeichert"; $("sys-msg").className = "ok";
+    settingsChanged();
+  } catch (err) { $("sys-msg").textContent = err.message; $("sys-msg").className = "err"; }
+});
+
+$("tariff-form").elements.mode.addEventListener("change", tariffMode);
+$("tariff-cancel").addEventListener("click", closeTariff);
+$("tariff-new").addEventListener("click", () => editTariff(tariffList.at(-1), true));
+$("tariffs").addEventListener("click", async (e) => {
+  const edit = e.target.dataset.edit, del = e.target.dataset.tdel;
+  if (edit) editTariff(tariffList.find((t) => t.valid_from === edit), false);
+  if (del && confirm("Diesen Tarif löschen? Für seinen Zeitraum gilt dann der vorherige Tarif.")) {
+    try { await send(`/api/settings/tariffs/${del}`, "DELETE"); settingsChanged(); } catch (err) { alert(err.message); }
+  }
+});
+$("tariff-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const el = e.target.elements;
+  const body = { valid_from: el.valid_from.value, mode: el.mode.value, import_ct: +el.import_ct.value,
+                 surcharge_ct: +el.surcharge_ct.value || 0, vat: (+el.vat_pct.value || 0) / 100,
+                 feed_in_ct: +el.feed_in_ct.value };
+  const replace = el.replace.value ? `?replace=${el.replace.value}` : "";
+  try { await send(`/api/settings/tariffs${replace}`, "PUT", body); closeTariff(); settingsChanged(); }
+  catch (err) { alert(err.message); }
+});
 
 // ---------------------------------------------------------------- Import
 const SOURCE_LABEL = { gridx: "gridX-Historie", local: "Lokal gemessen", demo: "Demo-Daten", import: "CSV-Import" };

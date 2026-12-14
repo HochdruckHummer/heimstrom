@@ -49,3 +49,13 @@ ALTER TABLE samples ADD COLUMN IF NOT EXISTS bat_charge_total_wh double precisio
 ALTER TABLE samples ADD COLUMN IF NOT EXISTS bat_discharge_total_wh double precision;
 -- Vermerk, z. B. bei nachgetragenen Ausfallzeiten
 ALTER TABLE energy_15m ADD COLUMN IF NOT EXISTS note text;
+
+-- Tarife mit Gültigkeitsbeginn. Der früheste Tarif gilt auch für alle Zeiten davor.
+CREATE TABLE IF NOT EXISTS tariffs (
+    valid_from    date PRIMARY KEY,
+    mode          text NOT NULL DEFAULT 'fixed' CHECK (mode IN ('fixed', 'dynamic')),
+    import_ct     double precision NOT NULL,   -- Bezugspreis brutto (bei dynamic: Ersatzwert ohne Börsenpreis)
+    surcharge_ct  double precision NOT NULL DEFAULT 0,   -- nur dynamic: Aufschlag brutto
+    vat           double precision NOT NULL DEFAULT 0.19, -- nur dynamic: MwSt auf den Börsenpreis
+    feed_in_ct    double precision NOT NULL    -- Einspeisevergütung
+);

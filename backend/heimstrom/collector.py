@@ -16,7 +16,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-from . import db, prices
+from . import db, prices, store
 from .config import settings
 from .drivers import NoData, load
 
@@ -173,6 +173,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     s = settings()
     db.migrate()
+    store.seed()
     driver = load(s.driver)
     source = "demo" if s.driver == "demo" else "local"
     log.info("Treiber: %s, Intervall: %ss", driver.name, s.poll_seconds)
@@ -209,7 +210,7 @@ def main() -> None:
                 last_agg = now
             except Exception:
                 log.exception("Verdichtung fehlgeschlagen")
-        if s.price_mode == "dynamic" and now - last_price >= 3600:
+        if now - last_price >= 3600 and store.any_dynamic():
             try:
                 prices.refresh()
                 last_price = now

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gridx_realm: str = "eon-home-authentication-db"
     gridx_client_id: str = "mG0Phmo7DmnvAqO7p6B0WOYBODppY3cc"
 
+    # Nur noch Vorbelegung beim allerersten Start; danach gilt die Oberfläche.
     price_mode: str = "fixed"
     price_bidding_zone: str = "DE-LU"
     price_vat: float = 0.19

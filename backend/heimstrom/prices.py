@@ -6,16 +6,15 @@ from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
-from . import db
+from . import db, store
 from .config import settings
 
 URL = "https://api.energy-charts.info/price"
 
 
 def fetch(start: date, end: date) -> int:
-    s = settings()
     r = httpx.get(URL, timeout=30, params={
-        "bzn": s.price_bidding_zone,
+        "bzn": store.system()["bidding_zone"],
         "start": start.isoformat(),
         "end": end.isoformat(),
     })
@@ -37,28 +36,30 @@ def refresh() -> None:
     today = datetime.now(settings().zone).date()
     last = db.query("SELECT max(ts) AS m FROM spot_prices")[0]["m"]
     start = today - timedelta(days=35)
+    first = store.first_dynamic()
+    if first:
+        start = max(start, first)
     if last:
         start = max(start, last.astimezone(settings().zone).date())
     fetch(start, today + timedelta(days=2))
 
 
-def gross_ct(spot_ct_net: float | None) -> float:
-    """Endkundenpreis brutto in ct/kWh."""
-    s = settings()
-    if s.price_mode == "fixed" or spot_ct_net is None:
-        return s.price_fixed_ct_gross if s.price_mode == "fixed" else _fallback()
-    return spot_ct_net * (1 + s.price_vat) + s.price_surcharge_ct_gross
+def gross_ct(spot_ct_net: float | None, day: date | None = None) -> float:
+    """Endkundenpreis brutto in ct/kWh nach dem an `day` gültigen Tarif."""
+    t = store.tariff_for(day or datetime.now(settings().zone).date())
+    if t["mode"] == "dynamic" and spot_ct_net is not None:
+        return spot_ct_net * (1 + t["vat"]) + t["surcharge_ct"]
+    return t["import_ct"]
 
 
-def _fallback() -> float:
-    s = settings()
-    return s.price_surcharge_ct_gross + 10 * (1 + s.price_vat)
+# SQL-Ausdruck für den Bruttopreis einer Zeile (Joins: Tarif `t`, Börsenpreis `p`)
+PRICE_SQL = """CASE WHEN t.mode = 'dynamic' THEN COALESCE(p.ct_net * (1 + t.vat) + t.surcharge_ct, t.import_ct)
+                ELSE t.import_ct END"""
 
 
-# SQL-Ausdruck für den Bruttopreis einer Viertelstunde (Join auf spot_prices p)
-def price_sql() -> str:
-    s = settings()
-    if s.price_mode == "fixed":
-        return f"{s.price_fixed_ct_gross}::float8"
-    return (f"COALESCE(p.ct_net * {1 + s.price_vat} + {s.price_surcharge_ct_gross}, "
-            f"{_fallback()})")
+def spot_join(ts_expr: str = "e.ts") -> str:
+    if not store.any_dynamic():
+        return "LEFT JOIN LATERAL (SELECT NULL::float8 AS ct_net) p ON true"
+    return f"""LEFT JOIN LATERAL (
+        SELECT ct_net FROM spot_prices sp WHERE sp.ts <= {ts_expr} ORDER BY sp.ts DESC LIMIT 1
+    ) p ON true"""

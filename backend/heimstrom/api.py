@@ -9,17 +9,19 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db, eebus_api, imports, prices
+from . import db, eebus_api, imports, prices, store, settings_api
 from .config import settings
 
 app = FastAPI(title="Heimstrom")
 app.include_router(imports.router)
 app.include_router(eebus_api.router)
+app.include_router(settings_api.router)
 
 
 @app.on_event("startup")
 def _startup() -> None:
     db.migrate()
+    store.seed()
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -41,17 +43,11 @@ def _bounds(period: str, d: date) -> tuple[datetime, datetime, str]:
     return datetime.combine(a, time(0), tz), datetime.combine(b, time(0), tz), step
 
 
-def _price_join() -> str:
-    return """LEFT JOIN LATERAL (
-        SELECT ct_net FROM spot_prices sp WHERE sp.ts <= e.ts ORDER BY sp.ts DESC LIMIT 1
-    ) p ON true"""
-
-
 TOTALS = """
 WITH e AS (
   -- Einträge, die länger als der Zeitraum sind oder über dessen Grenzen reichen
   -- (Monatswerte, nachgetragene Ausfälle), werden anteilig nach Zeit gezählt.
-  SELECT ts, pv_wh*f AS pv_wh, house_wh*f AS house_wh, grid_import_wh*f AS grid_import_wh,
+  SELECT ts, duration_s, pv_wh*f AS pv_wh, house_wh*f AS house_wh, grid_import_wh*f AS grid_import_wh,
          grid_export_wh*f AS grid_export_wh, bat_charge_wh*f AS bat_charge_wh,
          bat_discharge_wh*f AS bat_discharge_wh
   FROM (
@@ -70,16 +66,15 @@ SELECT COALESCE(SUM(pv_wh),0)/1000 AS pv, COALESCE(SUM(house_wh),0)/1000 AS hous
        COALESCE(SUM(bat_discharge_wh),0)/1000 AS bat_discharge,
        COALESCE(SUM(GREATEST(pv_wh - grid_export_wh - bat_charge_wh, 0)),0)/1000 AS direct,
        COALESCE(SUM(grid_import_wh/1000 * {price}),0)/100 AS cost_eur,
-       COALESCE(SUM(GREATEST(house_wh - grid_import_wh, 0)/1000 * {price}),0)/100 AS savings_eur
+       COALESCE(SUM(GREATEST(house_wh - grid_import_wh, 0)/1000 * {price}),0)/100 AS savings_eur,
+       COALESCE(SUM(grid_export_wh/1000 * t.feed_in_ct),0)/100 AS revenue_eur
 FROM e {join}
 """
 
 
 def _totals(a: datetime, b: datetime) -> dict:
-    sql = TOTALS.format(price=prices.price_sql(), join=_price_join())
+    sql = TOTALS.format(price=prices.PRICE_SQL, join=store.tariff_join() + "\n" + prices.spot_join())
     t = db.query(sql, {"a": a, "b": b})[0]
-    s = settings()
-    t["revenue_eur"] = t["grid_export"] * s.feed_in_ct / 100
     t["self_consumption"] = max(t["pv"] - t["grid_export"], 0)
     t["autarky"] = (1 - t["grid_import"] / t["house"]) if t["house"] else None
     t["self_consumption_rate"] = (t["self_consumption"] / t["pv"]) if t["pv"] else None
@@ -92,11 +87,9 @@ def _totals(a: datetime, b: datetime) -> dict:
 @app.get("/api/info")
 def info():
     s = settings()
-    return {"name": s.system_name, "pv_kwp": s.pv_kwp, "battery_kwh": s.battery_kwh,
-            "driver": s.driver, "feed_in_ct": s.feed_in_ct, "price_mode": s.price_mode,
-            "price_vat": s.price_vat, "price_surcharge_ct_gross": s.price_surcharge_ct_gross,
-            "price_fixed_ct_gross": s.price_fixed_ct_gross,
-            "tz": s.tz}
+    today = datetime.now(s.zone).date()
+    return store.system() | {"driver": s.driver, "tz": s.tz, "tariff": store.tariff_for(today),
+                             "dynamic": store.any_dynamic()}
 
 
 @app.get("/api/live")
@@ -161,7 +154,7 @@ def price_curve(range_: str = Query("today", alias="range")):
     }.get(range_, (today, today + timedelta(days=1)))
     rows = db.query("SELECT ts, ct_net FROM spot_prices WHERE ts >= %s AND ts < %s ORDER BY ts",
                     (datetime.combine(a, time(0), tz), datetime.combine(b, time(0), tz)))
-    return [{"ts": r["ts"], "ct": prices.gross_ct(r["ct_net"])} for r in rows]
+    return [{"ts": r["ts"], "ct": prices.gross_ct(r["ct_net"], r["ts"].astimezone(tz).date())} for r in rows]
 
 
 # ---------------------------------------------------------------- Steuerbericht
@@ -192,7 +185,7 @@ def _tax_rows(year: int) -> list[dict]:
 @app.get("/api/tax")
 def tax(year: int):
     return {"columns": TAX_COLUMNS, "rows": _tax_rows(year),
-            "feed_in_ct": settings().feed_in_ct,
+            "tariffs": store.tariffs(),
             "sources": db.query("""SELECT source, min(ts) AS von, max(ts) AS bis, count(*) AS viertelstunden
                                    FROM energy_15m WHERE ts >= %s AND ts < %s GROUP BY source""",
                                 (datetime(year, 1, 1, tzinfo=settings().zone),
