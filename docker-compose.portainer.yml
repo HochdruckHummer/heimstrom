@@ -1,0 +1,88 @@
+# Heimstrom – Stack für Portainer (oder `docker compose -f docker-compose.portainer.yml up -d`)
+#
+# Portainer: Stacks → Add stack → Web editor (Inhalt einfügen) oder Repository.
+# Pflicht-Variablen unter "Environment variables":
+#   POSTGRES_PASSWORD   beliebiges sicheres Passwort
+#   DATA_PATH           Ordner auf dem Host für Rohdaten-Backups und EEBUS-Zertifikat,
+#                       z. B. /opt/heimstrom/data  oder  /volume1/docker/heimstrom (Synology)
+# Optional: siehe x-heimstrom-env unten (z. B. SYSTEM_NAME, PV_KWP, BATTERY_KWH, FEED_IN_CT).
+#
+# Der Dienst "eebus" läuft im Host-Netzwerk (für mDNS und die SHIP-Verbindung
+# zum Wechselrichter) und benötigt einen Linux-Docker-Host.
+
+x-heimstrom-env: &env
+  DATABASE_URL: postgresql://heimstrom:${POSTGRES_PASSWORD}@db:5432/heimstrom
+  TZ: ${TZ:-Europe/Berlin}
+  DRIVER: ${DRIVER:-eebus}
+  POLL_SECONDS: ${POLL_SECONDS:-10}
+  EEBUS_BRIDGE_URL: ${EEBUS_BRIDGE_URL:-http://host.docker.internal:8090}
+  GRIDX_USERNAME: ${GRIDX_USERNAME:-}
+  GRIDX_PASSWORD: ${GRIDX_PASSWORD:-}
+  PRICE_MODE: ${PRICE_MODE:-fixed}
+  PRICE_FIXED_CT_GROSS: ${PRICE_FIXED_CT_GROSS:-35.0}
+  PRICE_BIDDING_ZONE: ${PRICE_BIDDING_ZONE:-DE-LU}
+  PRICE_VAT: ${PRICE_VAT:-0.19}
+  PRICE_SURCHARGE_CT_GROSS: ${PRICE_SURCHARGE_CT_GROSS:-15.55}
+  FEED_IN_CT: ${FEED_IN_CT:-7.0}
+  SYSTEM_NAME: ${SYSTEM_NAME:-Meine PV-Anlage}
+  PV_KWP: ${PV_KWP:-0}
+  BATTERY_KWH: ${BATTERY_KWH:-0}
+
+x-image: &image ${IMAGE_REPO:-ghcr.io/hochdruckhummer/heimstrom}:${IMAGE_TAG:-latest}
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: heimstrom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_DB: heimstrom
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heimstrom"]
+      interval: 5s
+      retries: 20
+
+  web:
+    image: *image
+    restart: unless-stopped
+    environment: *env
+    command: ["uvicorn", "heimstrom.api:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db: { condition: service_healthy }
+
+  collector:
+    image: *image
+    restart: unless-stopped
+    environment: *env
+    command: ["python", "-m", "heimstrom.collector"]
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db: { condition: service_healthy }
+
+  eebus:
+    image: ${IMAGE_REPO:-ghcr.io/hochdruckhummer/heimstrom}-eebus:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      EEBUS_REMOTE_SKI: ${EEBUS_REMOTE_SKI:-}
+      EEBUS_PORT: ${EEBUS_PORT:-4712}
+      EEBUS_HTTP: ":${EEBUS_HTTP_PORT:-8090}"
+      EEBUS_DATA: /data/eebus
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+
+volumes:
+  dbdata:

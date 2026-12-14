@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Heimstrom</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+<main>
+
+<!-- ============ ZUHAUSE ============ -->
+<section id="home" class="view active">
+  <div class="card">
+    <div class="card-head"><h2>Deine Systemleistung</h2><span id="status" class="pill">…</span></div>
+    <div class="flow">
+      <div class="node"><span class="ico">⚡</span><span class="lbl" id="grid-lbl">Netz</span><b id="grid">–</b></div>
+      <div class="node price"><span class="lbl">Aktueller Energiepreis</span><b id="price">–</b></div>
+      <div class="node"><span class="ico">☀️</span><span class="lbl">PV</span><b id="pv">–</b></div>
+      <div class="node"><span class="ico">🔋</span><span class="lbl" id="bat-lbl">Batterie</span><b id="bat">–</b><small id="soc">–</small></div>
+      <div class="node"><span class="ico">🏠</span><span class="lbl">Haushalt</span><b id="house">–</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Heute</h2>
+    <div class="mix">
+      <div><span class="dot pv"></span>aus Erzeugung<b id="mix-pv">–</b></div>
+      <div><span class="dot bat"></span>aus Batterie<b id="mix-bat">–</b></div>
+      <div><span class="dot grid"></span>aus Netz<b id="mix-grid">–</b></div>
+    </div>
+    <div class="donut-wrap"><canvas id="c-mix"></canvas><div class="donut-center"><small>Verbrauch</small><b id="mix-total">–</b></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Produktion und Verbrauch</h2>
+    <canvas id="c-week" height="220"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>Kostenbilanz</h2>
+    <div class="tabs" data-group="cost">
+      <button data-v="day" class="on">Tag</button><button data-v="week">Woche</button>
+      <button data-v="month">Monat</button><button data-v="year">Jahr</button>
+    </div>
+    <p class="muted">Du zahlst im Durchschnitt</p>
+    <div class="big accent" id="avg-price">–</div>
+    <p class="muted">Ohne PV und Speicher hättest du durchschnittlich gezahlt <b id="avg-without">–</b></p>
+    <div class="tiles">
+      <div class="tile"><span>Einsparungen</span><small>durch PV-Strom</small><b id="savings">–</b></div>
+      <div class="tile"><span>Einnahmen</span><small>durch Einspeisung</small><b id="revenue">–</b></div>
+      <div class="tile"><span>Kosten</span><small>durch Netzbezug</small><b id="cost">–</b></div>
+    </div>
+  </div>
+
+  <div class="card" id="price-card" hidden>
+    <h2>Dynamischer Strompreis</h2>
+    <div class="tabs" data-group="price">
+      <button data-v="30d">30 Tage</button><button data-v="7d">7 Tage</button>
+      <button data-v="today" class="on">Heute</button><button data-v="tomorrow">Morgen</button>
+    </div>
+    <canvas id="c-price" height="200"></canvas>
+  </div>
+</section>
+
+<!-- ============ REPORT ============ -->
+<section id="report" class="view">
+  <div class="tabs" data-group="period">
+    <button data-v="day" class="on">Tag</button><button data-v="week">Woche</button>
+    <button data-v="month">Monat</button><button data-v="year">Jahr</button>
+  </div>
+  <div class="datenav">
+    <button id="prev">‹</button><input type="date" id="date"><button id="next">›</button>
+  </div>
+  <div class="card">
+    <h2>Energie im Überblick</h2>
+    <canvas id="c-report" height="260"></canvas>
+  </div>
+  <div class="card">
+    <h2>Zusammenfassung</h2>
+    <p class="muted" id="sum-range"></p>
+    <table class="sum">
+      <tr class="h"><td>Gesamterzeugung (PV)</td><td id="s-pv"></td></tr>
+      <tr class="h"><td>Gesamtverbrauch (Haushalt)</td><td id="s-house"></td></tr>
+      <tr class="h"><td>Netz</td><td></td></tr>
+      <tr><td>Versorgung</td><td id="s-import"></td></tr>
+      <tr><td>Einspeisung</td><td id="s-export"></td></tr>
+      <tr class="h"><td>Batterie</td><td></td></tr>
+      <tr><td>Ladung</td><td id="s-charge"></td></tr>
+      <tr><td>Entladung</td><td id="s-discharge"></td></tr>
+      <tr class="h"><td>Direktverbrauch</td><td id="s-direct"></td></tr>
+      <tr class="h"><td>Eigenverbrauchsquote</td><td id="s-scr"></td></tr>
+      <tr class="h"><td>Autarkie</td><td id="s-aut"></td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ STEUER ============ -->
+<section id="tax" class="view">
+  <div class="card">
+    <div class="card-head"><h2>Jahresbericht für den Steuerberater</h2></div>
+    <div class="datenav">
+      <button id="tprev">‹</button><input type="number" id="year" min="2015" max="2100"><button id="tnext">›</button>
+    </div>
+    <div class="actions">
+      <a id="csv" class="btn">CSV herunterladen</a>
+      <button class="btn" onclick="window.print()">Drucken / PDF</button>
+    </div>
+    <div class="scroll"><table class="grid" id="tax-table"></table></div>
+    <p class="muted" id="tax-sources"></p>
+  </div>
+</section>
+
+<!-- ============ MEHR ============ -->
+<section id="more" class="view">
+  <div class="card"><h2>Systemeinstellungen</h2><table class="sum" id="info"></table>
+  <p class="muted">Einstellungen werden in der Datei <code>.env</code> gepflegt.</p></div>
+
+  <div class="card">
+    <div class="card-head"><h2>Wechselrichter (EEBUS)</h2><span id="eb-status" class="pill">…</span></div>
+    <div id="eb-body"></div>
+  </div>
+
+  <div class="card">
+    <h2>Gespeicherte Daten</h2>
+    <table class="grid" id="sources"></table>
+    <p class="muted"><span id="raw-days"></span>
+      <a id="raw-dl" class="btn small" href="/api/import/raw.zip" hidden>Rohdaten als ZIP sichern</a></p>
+  </div>
+
+  <div class="card">
+    <h2>Historie aus gridX übernehmen</h2>
+    <p class="muted">Lädt alle Tage aus der gridX-Cloud (E.ON Home) herunter, speichert die Rohdaten
+      unter <code>data/gridx-raw</code> und übernimmt sie. Die Zugangsdaten werden nur für diesen
+      Abruf verwendet und nicht gespeichert. Ein erneuter Abruf lädt nur fehlende Tage.</p>
+    <form id="gridx-form" class="form">
+      <label>E-Mail<input name="username" type="email" autocomplete="username" required></label>
+      <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+      <label>Ab Datum<input name="since" type="date" value="2020-01-01" required></label>
+      <button class="btn primary" type="submit">Historie abrufen</button>
+    </form>
+    <div id="job" hidden>
+      <div class="bar"><div id="job-bar"></div></div>
+      <p id="job-msg"></p>
+      <button class="btn" id="job-cancel">Abbrechen</button>
+      <details id="job-fields" hidden><summary>Gefundene Datenfelder (zur Prüfung)</summary><pre></pre></details>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Datei importieren</h2>
+    <p class="muted">gridX-Rohdaten (<code>.zip</code> oder <code>.json</code>) oder eine CSV-Datei.</p>
+    <form id="file-form" class="form">
+      <input type="file" name="file" accept=".zip,.json,.csv,.txt" required>
+      <button class="btn primary" type="submit">Importieren</button>
+    </form>
+    <p id="file-msg"></p>
+    <details><summary>CSV-Format</summary><pre id="csv-help"></pre></details>
+  </div>
+</section>
+
+</main>
+
+<nav class="bottom">
+  <button data-view="home" class="on"><span>⌂</span>Zuhause</button>
+  <button data-view="report"><span>▥</span>Report</button>
+  <button data-view="tax"><span>§</span>Steuer</button>
+  <button data-view="more"><span>≡</span>Mehr</button>
+</nav>
+<script src="/static/app.js"></script>
+</body>
+</html>
