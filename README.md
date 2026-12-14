@@ -119,3 +119,8 @@ Neue Treiber implementieren `heimstrom.drivers.Driver.read()`.
 
 Kein offizielles Produkt von Viessmann, E.ON oder gridX. Markennamen dienen nur
 der Beschreibung der Kompatibilität. Der Steuerbericht ersetzt keine Steuerberatung.
+
+## Lizenz
+
+[MIT](LICENSE). Verwendet [eebus-go](https://github.com/enbility/eebus-go) (MIT)
+und [Chart.js](https://www.chartjs.org/) (MIT).
