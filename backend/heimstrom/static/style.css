@@ -85,3 +85,4 @@ code { font-size: 12px; word-break: break-all; }
 #sources td, #sources th, #eb-body table.grid td { white-space: normal; padding: 6px 4px; }
 #eb-body table.grid td small { word-break: break-all; }
 #sources { display: block; overflow-x: auto; }
+.notes { background: #fff7e6; border: 1px solid #f3d08a; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin: 8px 0; }

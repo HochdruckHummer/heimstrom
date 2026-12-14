@@ -17,6 +17,12 @@ class Sample:
     battery_w: float | None = None     # >0 Entladung, <0 Ladung
     house_w: float | None = None       # Hausverbrauch
     soc_pct: float | None = None       # Ladezustand 0..100
+    # Fortlaufende Zählerstände in Wh (optional, für das Nachtragen von Ausfällen)
+    pv_total_wh: float | None = None
+    grid_import_total_wh: float | None = None
+    grid_export_total_wh: float | None = None
+    bat_charge_total_wh: float | None = None
+    bat_discharge_total_wh: float | None = None
     extra: dict = field(default_factory=dict)
 
     def complete(self) -> "Sample":
@@ -24,6 +30,12 @@ class Sample:
         if self.house_w is None and None not in (self.pv_w, self.grid_w):
             self.house_w = self.pv_w + self.grid_w + (self.battery_w or 0)
         return self
+
+
+class NoData(RuntimeError):
+    """Der Treiber hat gerade keine gültigen Werte (z. B. Gerät nicht verbunden).
+    Es wird dann keine Momentaufnahme gespeichert; die Lücke wird später,
+    soweit möglich, aus Zählerständen nachgetragen."""
 
 
 class Driver:

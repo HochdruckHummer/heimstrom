@@ -145,6 +145,10 @@ async function loadReport() {
   $("s-charge").textContent = kwh(t.bat_charge); $("s-discharge").textContent = kwh(t.bat_discharge);
   $("s-direct").textContent = kwh(t.direct); $("s-scr").textContent = pct(t.self_consumption_rate);
   $("s-aut").textContent = pct(t.autarky);
+  const fmtTs = (d) => new Date(d).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  $("sum-notes").hidden = !r.notes?.length;
+  $("sum-notes").innerHTML = (r.notes || []).map((n) =>
+    `<div>⚠ ${fmtTs(n.ts)} – ${fmtTs(new Date(n.ts).getTime() + n.duration_s * 1000)}: ${esc(n.note)}</div>`).join("");
 
   if (state.period === "day") {
     chart("c-report", {

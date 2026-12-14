@@ -39,3 +39,13 @@ CREATE TABLE IF NOT EXISTS kv (
     value  jsonb NOT NULL
 );
 ALTER TABLE energy_15m ADD COLUMN IF NOT EXISTS duration_s integer NOT NULL DEFAULT 900;  -- abgedeckter Zeitraum (15 min, Tag, Monat …)
+
+-- Zählerstände des Geräts (Wh, fortlaufend). Damit lassen sich Ausfallzeiten
+-- nachträglich als Summe rekonstruieren.
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS pv_total_wh double precision;
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS grid_import_total_wh double precision;
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS grid_export_total_wh double precision;
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS bat_charge_total_wh double precision;
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS bat_discharge_total_wh double precision;
+-- Vermerk, z. B. bei nachgetragenen Ausfallzeiten
+ALTER TABLE energy_15m ADD COLUMN IF NOT EXISTS note text;

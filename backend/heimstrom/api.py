@@ -48,6 +48,21 @@ def _price_join() -> str:
 
 
 TOTALS = """
+WITH e AS (
+  -- Einträge, die länger als der Zeitraum sind oder über dessen Grenzen reichen
+  -- (Monatswerte, nachgetragene Ausfälle), werden anteilig nach Zeit gezählt.
+  SELECT ts, pv_wh*f AS pv_wh, house_wh*f AS house_wh, grid_import_wh*f AS grid_import_wh,
+         grid_export_wh*f AS grid_export_wh, bat_charge_wh*f AS bat_charge_wh,
+         bat_discharge_wh*f AS bat_discharge_wh
+  FROM (
+    SELECT *, CASE WHEN duration_s <= 900 THEN 1.0 ELSE
+           EXTRACT(EPOCH FROM LEAST(ts + make_interval(secs => duration_s), %(b)s)
+                              - GREATEST(ts, %(a)s)) / duration_s END AS f
+    FROM energy_15m
+    WHERE ts < %(b)s AND ts > %(a)s - interval '400 days'
+      AND ts + make_interval(secs => duration_s) > %(a)s
+  ) x
+)
 SELECT COALESCE(SUM(pv_wh),0)/1000 AS pv, COALESCE(SUM(house_wh),0)/1000 AS house,
        COALESCE(SUM(grid_import_wh),0)/1000 AS grid_import,
        COALESCE(SUM(grid_export_wh),0)/1000 AS grid_export,
@@ -56,8 +71,7 @@ SELECT COALESCE(SUM(pv_wh),0)/1000 AS pv, COALESCE(SUM(house_wh),0)/1000 AS hous
        COALESCE(SUM(GREATEST(pv_wh - grid_export_wh - bat_charge_wh, 0)),0)/1000 AS direct,
        COALESCE(SUM(grid_import_wh/1000 * {price}),0)/100 AS cost_eur,
        COALESCE(SUM(GREATEST(house_wh - grid_import_wh, 0)/1000 * {price}),0)/100 AS savings_eur
-FROM energy_15m e {join}
-WHERE e.ts >= %(a)s AND e.ts < %(b)s
+FROM e {join}
 """
 
 
@@ -115,7 +129,12 @@ def summary(period: str = "day", d: date | None = Query(None, alias="date")):
                    SUM(bat_charge_wh)/1000 AS bat_charge, SUM(bat_discharge_wh)/1000 AS bat_discharge
             FROM energy_15m WHERE ts >= %(a)s AND ts < %(b)s GROUP BY 1 ORDER BY 1""",
             {"a": a, "b": b, "tz": tz})
-    return {"period": period, "from": a, "to": b, "totals": _totals(a, b), "series": series}
+    notes = db.query("""SELECT ts, duration_s, note FROM energy_15m
+                        WHERE note IS NOT NULL AND ts < %(b)s
+                          AND ts + make_interval(secs => duration_s) > %(a)s ORDER BY ts""",
+                     {"a": a, "b": b})
+    return {"period": period, "from": a, "to": b, "totals": _totals(a, b), "series": series,
+            "notes": notes}
 
 
 @app.get("/api/daily")
