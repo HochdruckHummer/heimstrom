@@ -17,11 +17,6 @@ main { max-width: 760px; margin: 0 auto; padding: 16px; }
 .muted { color: var(--muted); margin: 6px 0; }
 .big { font-size: 40px; font-weight: 600; } .accent { color: var(--accent); }
 
-.flow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.node { background: #f7f9fc; border-radius: 12px; padding: 14px; display: flex;
-        flex-direction: column; align-items: center; gap: 2px; text-align: center; }
-.node .ico { font-size: 26px; } .node b { font-size: 20px; } .node small { color: var(--muted); }
-.node.price { justify-content: center; }
 
 .mix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 13px; }
 .mix div { background: #f7f9fc; border-radius: 10px; padding: 10px; text-align: center; }
@@ -123,9 +118,6 @@ nav.bottom .brand { display: none; }
                  grid-template-areas: "flow cost mix" "flow week week" "flow price price"; }
   #home .c-flow { grid-area: flow; } #home .c-cost { grid-area: cost; }
   #home .c-mix { grid-area: mix; } #home .c-week { grid-area: week; } #home #price-card { grid-area: price; }
-  #home .flow { grid-template-columns: 1fr 1fr; gap: 14px; }
-  #home .node { padding: 22px 14px; }
-  #home .node b { font-size: 24px; }
   .chart { height: 300px; } .chart.h-price { height: 280px; }
 
   /* Report: Zeitraum oben, Diagramm links, Zusammenfassung rechts */
@@ -149,3 +141,26 @@ nav.bottom .brand { display: none; }
 .notes summary { cursor: pointer; }
 .notes details div { padding: 2px 0 2px 18px; color: var(--muted); }
 .notes details { max-height: 260px; overflow-y: auto; }
+
+/* ---------------------------------------------------------------- Energiefluss */
+.eflow svg { display: block; width: 100%; max-width: 440px; margin: 0 auto; overflow: visible; }
+.eflow .track { stroke: #e6ebf1; stroke-width: 7; stroke-linecap: round; fill: none; }
+.eflow .flow-line { stroke-width: 7; stroke-linecap: round; fill: none; stroke-dasharray: 1 17;
+                    opacity: 0; transition: opacity .4s; animation: eflow 1.5s linear infinite; }
+.eflow .flow-line.on { opacity: 1; }
+.eflow .flow-line.rev { animation-direction: reverse; }
+@keyframes eflow { to { stroke-dashoffset: -36; } }
+.eflow .hub { fill: #fff; stroke: #c9d2dd; stroke-width: 3; }
+.eflow .ring { fill: #fff; stroke: #dfe5ec; stroke-width: 3; transition: stroke .4s, fill .4s; }
+.eflow .node.active .ring { stroke: var(--c); fill: color-mix(in srgb, var(--c) 8%, #fff); }
+.eflow text { text-anchor: middle; dominant-baseline: middle; fill: var(--text); }
+.eflow .ico { font-size: 24px; }
+.eflow .val { font-size: 16px; font-weight: 700; }
+.eflow .lbl { font-size: 15px; fill: var(--muted); }
+.eflow .sub { font-size: 13px; fill: var(--muted); }
+.eflow .soc-arc { fill: none; stroke: var(--bat); stroke-width: 4; stroke-linecap: round;
+                  stroke-dasharray: 0 100; transition: stroke-dasharray .6s; opacity: .55; }
+.eflow-price { text-align: center; color: var(--muted); margin: 8px 0 0; }
+.eflow-price b { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .eflow .flow-line { animation: none; stroke-dasharray: none; opacity: 0; }
+                                          .eflow .flow-line.on { opacity: .8; } }

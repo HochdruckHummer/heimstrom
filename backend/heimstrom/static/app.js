@@ -36,19 +36,36 @@ document.querySelectorAll(".tabs").forEach((t) =>
   }));
 
 // ---------------------------------------------------------------- Zuhause
+const FLOW_MIN_W = 30;
+function flow(key, watt, reverse) {
+  const w = Math.abs(watt), on = w > FLOW_MIN_W, line = $("fl-" + key);
+  line.classList.toggle("on", on);
+  line.classList.toggle("rev", on && reverse);
+  // mehr Leistung = schnellerer Fluss (0,5 s bei 10 kW, 2,2 s bei 100 W)
+  line.style.animationDuration = on ? `${Math.max(0.5, 3.9 - 0.85 * Math.log10(w)).toFixed(2)}s` : "";
+  document.querySelector(".n-" + key).classList.toggle("active", on);
+}
+
 async function loadLive() {
   const { sample: s, online, price_ct } = await api("/api/live");
   $("status").textContent = online ? "Online" : "Offline";
   $("status").className = "pill " + (online ? "ok" : "off");
   $("price").textContent = ct(price_ct);
   if (!s) return;
-  $("grid-lbl").textContent = s.grid_w >= 0 ? "Netzbezug" : "Einspeisung";
-  $("grid").textContent = kw(Math.abs(s.grid_w));
+  const grid = s.grid_w ?? 0, bat = s.battery_w ?? 0;
+  $("grid-lbl").textContent = grid > FLOW_MIN_W ? "Netzbezug" : grid < -FLOW_MIN_W ? "Einspeisung" : "Netz";
+  $("grid").textContent = kw(Math.abs(grid));
   $("pv").textContent = kw(s.pv_w);
-  $("bat-lbl").textContent = s.battery_w > 50 ? "Batterie entlädt" : s.battery_w < -50 ? "Batterie lädt" : "Batterie";
-  $("bat").textContent = kw(Math.abs(s.battery_w ?? 0));
+  $("bat-lbl").textContent = bat > FLOW_MIN_W ? "Batterie entlädt" : bat < -FLOW_MIN_W ? "Batterie lädt" : "Batterie";
+  $("bat").textContent = kw(Math.abs(bat));
   $("soc").textContent = s.soc_pct == null ? "" : nf(0).format(s.soc_pct) + " %";
+  $("soc-arc").style.strokeDasharray = `${s.soc_pct ?? 0} 100`;
   $("house").textContent = kw(s.house_w);
+  // Flussrichtung: Linien sind vom Gerät zur Mitte gezeichnet, "rev" = von der Mitte zum Gerät
+  flow("pv", s.pv_w ?? 0, false);
+  flow("grid", grid, grid < 0);          // Bezug: Netz -> Haus, Einspeisung: Haus -> Netz
+  flow("bat", bat, bat < 0);             // Entladen: Batterie -> Haus, Laden: Haus -> Batterie
+  flow("house", s.house_w ?? 0, true);
 }
 
 async function loadToday() {

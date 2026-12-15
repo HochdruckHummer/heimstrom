@@ -15,13 +15,46 @@
 <section id="home" class="view active">
   <div class="card c-flow">
     <div class="card-head"><h2>Deine Systemleistung</h2><span id="status" class="pill">…</span></div>
-    <div class="flow">
-      <div class="node"><span class="ico">⚡</span><span class="lbl" id="grid-lbl">Netz</span><b id="grid">–</b></div>
-      <div class="node price"><span class="lbl">Aktueller Energiepreis</span><b id="price">–</b></div>
-      <div class="node"><span class="ico">☀️</span><span class="lbl">PV</span><b id="pv">–</b></div>
-      <div class="node"><span class="ico">🔋</span><span class="lbl" id="bat-lbl">Batterie</span><b id="bat">–</b><small id="soc">–</small></div>
-      <div class="node"><span class="ico">🏠</span><span class="lbl">Haushalt</span><b id="house">–</b></div>
+    <div class="eflow">
+    <svg viewBox="0 0 400 412" role="img" aria-label="Aktueller Energiefluss">
+      <path class="track" d="M80 96 L200 200"/>
+      <path class="flow-line" id="fl-pv" d="M80 96 L200 200" style="stroke:#e5a800"/>
+      <path class="track" d="M320 96 L200 200"/>
+      <path class="flow-line" id="fl-grid" d="M320 96 L200 200" style="stroke:var(--grid)"/>
+      <path class="track" d="M80 304 L200 200"/>
+      <path class="flow-line" id="fl-house" d="M80 304 L200 200" style="stroke:var(--house)"/>
+      <path class="track" d="M320 304 L200 200"/>
+      <path class="flow-line" id="fl-bat" d="M320 304 L200 200" style="stroke:var(--bat)"/>
+      <circle class="hub" cx="200" cy="200" r="9"/>
+      <g class="node n-pv" style="--c:#e5a800">
+        <circle class="ring" cx="80" cy="96" r="46"/>
+        <text class="ico" x="80" y="90">☀️</text>
+        <text class="val" x="80" y="118" id="pv">–</text>
+        <text class="lbl" x="80" y="36">PV</text>
+      </g>
+      <g class="node n-grid" style="--c:var(--grid)">
+        <circle class="ring" cx="320" cy="96" r="46"/>
+        <text class="ico" x="320" y="90">⚡</text>
+        <text class="val" x="320" y="118" id="grid">–</text>
+        <text class="lbl" x="320" y="36" id="grid-lbl">Netz</text>
+      </g>
+      <g class="node n-house" style="--c:var(--house)">
+        <circle class="ring" cx="80" cy="304" r="46"/>
+        <text class="ico" x="80" y="298">🏠</text>
+        <text class="val" x="80" y="326" id="house">–</text>
+        <text class="lbl" x="80" y="378">Haushalt</text>
+      </g>
+      <g class="node n-bat" style="--c:var(--bat)">
+        <circle class="ring" cx="320" cy="304" r="46"/>
+        <circle class="soc-arc" id="soc-arc" cx="320" cy="304" r="53" pathLength="100" transform="rotate(-90 320 304)"/>
+        <text class="ico" x="320" y="298">🔋</text>
+        <text class="val" x="320" y="326" id="bat">–</text>
+        <text class="lbl" x="320" y="378" id="bat-lbl">Batterie</text>
+        <text class="sub" x="320" y="398" id="soc"></text>
+      </g>
+    </svg>
     </div>
+    <p class="eflow-price">Aktueller Strompreis <b id="price">–</b></p>
   </div>
 
   <div class="card c-mix">
