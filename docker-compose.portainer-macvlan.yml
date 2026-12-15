@@ -1,0 +1,106 @@
+# Heimstrom – Stack für Portainer, Weboberfläche mit eigener IP im LAN (macvlan)
+#
+# Wie docker-compose.portainer.yml, aber der Dienst "web" bekommt eine feste
+# IP- und MAC-Adresse in einem bestehenden macvlan-Netz und ist dann unter
+# http://<WEB_IP>/ erreichbar (Port 80, ohne Portangabe).
+#
+# Pflicht-Variablen:
+#   POSTGRES_PASSWORD   beliebiges sicheres Passwort
+#   DATA_PATH           Ordner auf dem Host, z. B. /opt/heimstrom/data
+#   MACVLAN_NETWORK     Name des vorhandenen macvlan-Netzes in Docker, z. B. macvlan2
+#   WEB_IP              feste IP der Weboberfläche, z. B. 192.168.14.42
+#   WEB_MAC             feste MAC-Adresse, z. B. 02:42:c0:a8:0e:2a
+# Optional: WEB_PORT (Standard 80), TZ, DRIVER, IMAGE_TAG,
+#           STACK_SUBNET/STACK_GATEWAY (internes Netz, Standard 172.30.42.0/24 und .1)
+#
+# Voraussetzung: Docker Engine 28 / Compose 2.33 oder neuer (für gw_priority).
+#
+# Hinweise
+# * "web" hängt zusätzlich im internen Stack-Netz: macvlan-Container können den
+#   eigenen Docker-Host nicht erreichen, den EEBUS-Dienst aber schon über das
+#   interne Netz.
+# * Der EEBUS-Dienst läuft im Host-Netzwerk. Der Docker-Host muss daher im
+#   selben Netz (bzw. mDNS-Bereich) wie der Wechselrichter sein.
+
+x-heimstrom-env: &env
+  DATABASE_URL: postgresql://heimstrom:${POSTGRES_PASSWORD}@db:5432/heimstrom
+  TZ: ${TZ:-Europe/Berlin}
+  DRIVER: ${DRIVER:-eebus}
+  POLL_SECONDS: ${POLL_SECONDS:-10}
+  EEBUS_BRIDGE_URL: ${EEBUS_BRIDGE_URL:-http://host.docker.internal:8090}
+  GRIDX_USERNAME: ${GRIDX_USERNAME:-}
+  GRIDX_PASSWORD: ${GRIDX_PASSWORD:-}
+
+x-image: &image ${IMAGE_REPO:-ghcr.io/hochdruckhummer/heimstrom}:${IMAGE_TAG:-latest}
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: heimstrom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_DB: heimstrom
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heimstrom"]
+      interval: 5s
+      retries: 20
+
+  web:
+    image: *image
+    restart: unless-stopped
+    environment:
+      <<: *env
+      # Host über das interne Stack-Netz (Gateway), da das Standard-Gateway das LAN ist
+      EEBUS_BRIDGE_URL: http://${STACK_GATEWAY:-172.30.42.1}:${EEBUS_HTTP_PORT:-8090}
+    command: ["uvicorn", "heimstrom.api:app", "--host", "0.0.0.0", "--port", "${WEB_PORT:-80}"]
+    networks:
+      default:
+      lan:
+        ipv4_address: ${WEB_IP:?WEB_IP fehlt}
+        mac_address: ${WEB_MAC:?WEB_MAC fehlt}
+        gw_priority: 1   # Standard-Gateway über das LAN (sonst scheitern Zugriffe aus anderen Subnetzen)
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+    depends_on:
+      db: { condition: service_healthy }
+
+  collector:
+    image: *image
+    restart: unless-stopped
+    environment: *env
+    command: ["python", "-m", "heimstrom.collector"]
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db: { condition: service_healthy }
+
+  eebus:
+    image: ${IMAGE_REPO:-ghcr.io/hochdruckhummer/heimstrom}-eebus:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      EEBUS_REMOTE_SKI: ${EEBUS_REMOTE_SKI:-}
+      EEBUS_PORT: ${EEBUS_PORT:-4712}
+      EEBUS_HTTP: ":${EEBUS_HTTP_PORT:-8090}"
+      EEBUS_DATA: /data/eebus
+    volumes:
+      - ${DATA_PATH:?DATA_PATH fehlt}:/data
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${STACK_SUBNET:-172.30.42.0/24}
+          gateway: ${STACK_GATEWAY:-172.30.42.1}
+  lan:
+    external: true
+    name: ${MACVLAN_NETWORK:?MACVLAN_NETWORK fehlt}
+
+volumes:
+  dbdata:

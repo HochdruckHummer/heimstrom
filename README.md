@@ -57,6 +57,23 @@ Registry bereitgestellt (`ghcr.io/hochdruckhummer/heimstrom`,
 6. **Mehr → Wechselrichter (EEBUS)**: Gerät auswählen und die Kopplung am
    Wechselrichter bestätigen (siehe unten).
 
+### Variante: Weboberfläche mit eigener IP (macvlan)
+
+Statt `docker-compose.portainer.yml` die Datei
+[`docker-compose.portainer-macvlan.yml`](docker-compose.portainer-macvlan.yml)
+als Compose-Pfad nehmen. Zusätzliche Variablen:
+
+| Variable | Beispiel |
+|---|---|
+| `MACVLAN_NETWORK` | Name des vorhandenen macvlan-Netzes, z. B. `macvlan2` |
+| `WEB_IP` | `192.168.14.42` |
+| `WEB_MAC` | `02:42:c0:a8:0e:2a` |
+
+Die Oberfläche ist dann unter `http://<WEB_IP>/` erreichbar. Voraussetzung:
+Docker Engine 28 / Compose 2.33 oder neuer. Der EEBUS-Dienst läuft weiterhin
+im Host-Netzwerk; der Docker-Host muss daher im selben Netz wie der
+Wechselrichter liegen oder mDNS muss zwischen den Netzen weitergeleitet werden.
+
 In `DATA_PATH` liegen das EEBUS-Zertifikat (die Identität von Heimstrom
 gegenüber dem Wechselrichter) und die gridX-Rohdaten. Messwerte, Tarife und
 Einstellungen liegen in der Datenbank (Docker-Volume `dbdata`). Beides ins
