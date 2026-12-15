@@ -1,17 +1,52 @@
-# Heimstrom
+# Heimstrom – lokaler Ersatz für Viessmann gridBox, gridX und E.ON Home
 
-Selbst gehostetes Energieportal für PV-Anlagen mit Speicher – als Ersatz für
-Cloud-Portale, die abgeschaltet werden (z. B. gridX/gridBox). Läuft komplett
-lokal in Docker.
+**Ihr PV-Portal gehört Ihnen.** Heimstrom ist ein selbst gehostetes
+Energieportal für PV-Anlagen mit Batteriespeicher. Es liest die Daten direkt
+im Heimnetz vom Wechselrichter (EEBUS) und läuft komplett lokal in Docker:
+ohne Cloud, ohne Herstellerkonto, ohne gridBox.
 
-**Funktionen**
+Entstanden ist es, weil die gridX-Plattform hinter dem Portal **E.ON Home**
+(eon.gridx.de) abgeschaltet wird, über die Viessmann-Anlagen mit **gridBox**
+ihre Daten anzeigen. Wer sich darauf verlassen hat, steht ohne Auswertungen
+da. Heimstrom ist der Nachfolger mit dem gewohnten Funktionsumfang und macht
+die gridBox überflüssig. Es funktioniert weiter, egal ob ein Hersteller oder
+Dienstleister sein Portal einstellt, Preise ändert oder Daten sperrt.
 
-- Live-Energiefluss: PV, Batterie, Netz, Haushalt
-- Report für Tag, Woche, Monat und Jahr: Erzeugung, Verbrauch, Netzbezug,
-  Einspeisung, Batterie-Ladung und -Entladung, Direktverbrauch, Autarkie
-- Kostenbilanz mit dynamischem Stromtarif (Day-Ahead-Börsenpreis plus Aufschläge)
-- Jahresbericht für den Steuerberater (CSV, druckbar als PDF)
-- Export und Import der gesamten gridX-Historie
+- **Lokal:** Daten bleiben im eigenen Netz, die Oberfläche läuft auf dem eigenen Server (NAS, Ubuntu, Portainer)
+- **Unabhängig:** kein Cloud-Konto, kein Abo, keine Abschaltung durch Dritte
+- **Vollständig:** die bisherige Historie aus gridX lässt sich importieren
+- **Offen:** MIT-Lizenz, Docker-Images für amd64 und arm64
+
+Entwickelt und getestet mit einer **Viessmann Vitocharge VX3** (PV-Wechselrichter
+mit Batteriespeicher). Andere Geräte mit EEBUS-Unterstützung
+(Anwendungsfälle VAPD, VABD, MGCP) sollten ebenfalls funktionieren.
+
+> **Stand 0.1:** Gerätesuche und Verbindungsaufbau zur Vitocharge sind getestet,
+> die laufende Datenübertragung per EEBUS noch nicht. Rückmeldungen mit
+> anderen Anlagen sind willkommen.
+
+## Funktionen
+
+Wie im gridX-/E.ON-Home-Portal:
+
+- **Live-Energiefluss:** PV, Batterie (mit Ladezustand), Netz, Haushalt
+- **Reports für Tag, Woche, Monat und Jahr:** Erzeugung, Verbrauch, Netzbezug,
+  Einspeisung, Batterieladung und -entladung, Direktverbrauch, Autarkie,
+  Eigenverbrauchsquote
+- **Kostenbilanz:** Stromkosten, Ersparnis durch PV, Einspeisevergütung,
+  durchschnittlicher Strompreis mit und ohne PV
+- **Stromtarife mit Gültig-ab-Datum:** Festpreis oder dynamisch
+  (Day-Ahead-Börsenpreis plus Aufschläge), Preisänderungen bleiben historisch richtig
+
+Zusätzlich:
+
+- **Jahresbericht für den Steuerberater:** Monatswerte für Erzeugung,
+  Eigenverbrauch, Einspeisung und Netzbezug, als CSV oder druckbar als PDF
+- **gridX-Historie übernehmen:** direkt aus der gridX-Cloud abrufen (solange sie
+  läuft) oder den CSV-Export aus dem Portal hochladen
+- **Ausfallsicher:** War der Server z. B. eine Woche aus, werden die Werte aus
+  den Zählerständen des Wechselrichters nachgetragen
+- **Mobil nutzbar:** Oberfläche für Smartphone und Desktop
 
 ## Schnellstart
 
