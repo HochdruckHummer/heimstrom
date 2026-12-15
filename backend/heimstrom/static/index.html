@@ -13,7 +13,7 @@
 
 <!-- ============ ZUHAUSE ============ -->
 <section id="home" class="view active">
-  <div class="card">
+  <div class="card c-flow">
     <div class="card-head"><h2>Deine Systemleistung</h2><span id="status" class="pill">…</span></div>
     <div class="flow">
       <div class="node"><span class="ico">⚡</span><span class="lbl" id="grid-lbl">Netz</span><b id="grid">–</b></div>
@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card c-mix">
     <h2>Heute</h2>
     <div class="mix">
       <div><span class="dot pv"></span>aus Erzeugung<b id="mix-pv">–</b></div>
@@ -34,12 +34,12 @@
     <div class="donut-wrap"><canvas id="c-mix"></canvas><div class="donut-center"><small>Verbrauch</small><b id="mix-total">–</b></div></div>
   </div>
 
-  <div class="card">
+  <div class="card c-week">
     <h2>Produktion und Verbrauch</h2>
-    <canvas id="c-week" height="220"></canvas>
+    <div class="chart h-week"><canvas id="c-week"></canvas></div>
   </div>
 
-  <div class="card">
+  <div class="card c-cost">
     <h2>Kostenbilanz</h2>
     <div class="tabs" data-group="cost">
       <button data-v="day" class="on">Tag</button><button data-v="week">Woche</button>
@@ -61,7 +61,7 @@
       <button data-v="30d">30 Tage</button><button data-v="7d">7 Tage</button>
       <button data-v="today" class="on">Heute</button><button data-v="tomorrow">Morgen</button>
     </div>
-    <canvas id="c-price" height="200"></canvas>
+    <div class="chart h-price"><canvas id="c-price"></canvas></div>
   </div>
 </section>
 
@@ -74,11 +74,11 @@
   <div class="datenav">
     <button id="prev">‹</button><input type="date" id="date"><button id="next">›</button>
   </div>
-  <div class="card">
+  <div class="card c-chart">
     <h2>Energie im Überblick</h2>
-    <canvas id="c-report" height="260"></canvas>
+    <div class="chart h-report"><canvas id="c-report"></canvas></div>
   </div>
-  <div class="card">
+  <div class="card c-sum">
     <h2>Zusammenfassung</h2>
     <p class="muted" id="sum-range"></p>
     <div id="sum-notes" class="notes" hidden></div>
@@ -199,6 +199,7 @@
 </main>
 
 <nav class="bottom">
+  <div class="brand">Heim<b>strom</b></div>
   <button data-view="home" class="on"><span>⌂</span>Zuhause</button>
   <button data-view="report"><span>▥</span>Report</button>
   <button data-view="tax"><span>§</span>Steuer</button>

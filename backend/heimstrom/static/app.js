@@ -16,6 +16,7 @@ function chart(id, cfg) {
 }
 Chart.defaults.font.family = "system-ui, -apple-system, sans-serif";
 Chart.defaults.plugins.legend.position = "bottom";
+Chart.defaults.maintainAspectRatio = false;  // Höhe kommt aus dem CSS (.chart)
 
 const state = { period: "day", date: new Date(), cost: "day", price: "today", year: new Date().getFullYear() };
 
@@ -133,6 +134,13 @@ $("prev").onclick = () => shiftDate(-1);
 $("next").onclick = () => shiftDate(1);
 $("date").onchange = (e) => { state.date = new Date(e.target.value); loadReport(); };
 
+function durationText(s) {
+  const m = Math.round(s / 60), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  if (d) return `${d} Tag${d > 1 ? "e" : ""}${h ? ` ${h} Std.` : ""}`;
+  if (h) return `${h} Std.${m % 60 ? ` ${m % 60} Min.` : ""}`;
+  return `${m} Min.`;
+}
+
 async function loadReport() {
   $("date").value = iso(state.date);
   const r = await api(`/api/summary?period=${state.period}&date=${iso(state.date)}`);
@@ -146,9 +154,20 @@ async function loadReport() {
   $("s-direct").textContent = kwh(t.direct); $("s-scr").textContent = pct(t.self_consumption_rate);
   $("s-aut").textContent = pct(t.autarky);
   const fmtTs = (d) => new Date(d).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  $("sum-notes").hidden = !r.notes?.length;
-  $("sum-notes").innerHTML = (r.notes || []).map((n) =>
-    `<div>⚠ ${fmtTs(n.ts)} – ${fmtTs(new Date(n.ts).getTime() + n.duration_s * 1000)}: ${esc(n.note)}</div>`).join("");
+  const notes = r.notes || [];
+  const lines = notes.map((n) =>
+    `<div>${fmtTs(n.ts)} – ${fmtTs(new Date(n.ts).getTime() + n.duration_s * 1000)}: ${esc(n.note)}</div>`).join("");
+  $("sum-notes").hidden = !notes.length;
+  if (notes.length === 1) {
+    $("sum-notes").innerHTML = "⚠ " + lines.replace(/^<div>|<\/div>$/g, "");
+  } else if (notes.length) {
+    const filled = notes.filter((n) => n.note.includes("aus Zählerständen nachgetragen")).length;
+    const total = notes.reduce((s, n) => s + n.duration_s, 0);
+    const summary = `⚠ ${notes.length} Ausfälle, zusammen ${durationText(total)}` +
+      (filled === notes.length ? ", alle aus Zählerständen nachgetragen"
+        : filled ? `, davon ${filled} aus Zählerständen nachgetragen` : ", Daten fehlen");
+    $("sum-notes").innerHTML = `<details><summary>${summary}</summary>${lines}</details>`;
+  }
 
   if (state.period === "day") {
     chart("c-report", {

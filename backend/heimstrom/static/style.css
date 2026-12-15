@@ -94,3 +94,58 @@ code { font-size: 12px; word-break: break-all; }
 .form input, .form select { width: 100%; min-width: 0; box-sizing: border-box; }
 .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
 #tariffs td:last-child { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+
+/* ---------------------------------------------------------------- Diagramme */
+.chart { position: relative; height: 240px; }
+.chart.h-price { height: 220px; }
+.chart.h-report { height: 280px; }
+.donut-wrap { height: 220px; }
+nav.bottom .brand { display: none; }
+
+/* ---------------------------------------------------------------- Desktop */
+@media (min-width: 1000px) {
+  body { padding-bottom: 0; padding-left: 104px; }
+  main { max-width: 1480px; padding: 24px 28px; }
+
+  /* Seitenleiste statt unterer Leiste */
+  nav.bottom { top: 0; right: auto; width: 104px; flex-direction: column; justify-content: flex-start;
+               gap: 18px; padding: 22px 0; border-top: 0; border-right: 1px solid var(--line); }
+  nav.bottom .brand { display: block; text-align: center; font-size: 17px; color: var(--accent); margin-bottom: 18px; }
+  nav.bottom .brand b { color: var(--on); }
+  nav.bottom button { font-size: 14px; gap: 2px; }
+  nav.bottom button span { font-size: 26px; }
+
+  .card { margin-bottom: 0; }
+  .view.active { display: grid; gap: 20px; align-items: start; }
+
+  /* Zuhause: Systemleistung links, Kosten und Energiemix daneben */
+  #home.active { grid-template-columns: 1fr 1fr 1fr;
+                 grid-template-areas: "flow cost mix" "flow week week" "flow price price"; }
+  #home .c-flow { grid-area: flow; } #home .c-cost { grid-area: cost; }
+  #home .c-mix { grid-area: mix; } #home .c-week { grid-area: week; } #home #price-card { grid-area: price; }
+  #home .flow { grid-template-columns: 1fr 1fr; gap: 14px; }
+  #home .node { padding: 22px 14px; }
+  #home .node b { font-size: 24px; }
+  .chart { height: 300px; } .chart.h-price { height: 280px; }
+
+  /* Report: Zeitraum oben, Diagramm links, Zusammenfassung rechts */
+  #report.active { grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+                   grid-template-areas: "tabs nav" "chart sum"; }
+  #report > .tabs { grid-area: tabs; justify-content: flex-start; gap: 24px; margin: 0; }
+  #report > .datenav { grid-area: nav; margin: 0; }
+  #report .c-chart { grid-area: chart; } #report .c-sum { grid-area: sum; }
+  .chart.h-report { height: 520px; }
+
+  /* Mehr: Karten in zwei Spalten */
+  #more.active { display: block; columns: 2; column-gap: 20px; }
+  #more .card { break-inside: avoid; margin-bottom: 20px; }
+  #tax.active { display: block; }
+}
+@media (min-width: 1000px) and (max-width: 1279px) {
+  #home.active { grid-template-columns: 1fr 1fr;
+                 grid-template-areas: "flow cost" "flow mix" "week week" "price price"; }
+}
+@media print { nav.bottom .brand { display: none; } body { padding-left: 0; } }
+.notes summary { cursor: pointer; }
+.notes details div { padding: 2px 0 2px 18px; color: var(--muted); }
+.notes details { max-height: 260px; overflow-y: auto; }
